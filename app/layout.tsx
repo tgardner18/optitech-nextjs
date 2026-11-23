@@ -9,6 +9,10 @@ import { MotionObserver } from "@/components/providers/MotionObserver";
 import { OptimizelyTracking } from "@/components/tracking/OptimizelyTracking";
 import { getSiteSettings, getRequestDomain, getRequestBaseUrl, buildThemeCSS, getRequestLocale } from '@/lib/optimizely'
 import Script from 'next/script'
+import { Suspense } from 'react'
+import InspectorRoot from '@/components/inspector/InspectorRoot'
+import { inspectorEnabled } from '@/lib/inspector/gate'
+import { PROBE_SCRIPT } from '@/lib/inspector/probe-script'
 
 // ── Fonts are SELF-HOSTED (next/font/local from @fontsource packages) ─────────
 // They used to come from next/font/google, which downloads from fonts.googleapis.com on
@@ -210,6 +214,9 @@ export default async function RootLayout({
     ? `window._iaq=[['client',${JSON.stringify(idioClientId)}],['delivery',${Number(idioDeliveryId)}],['track','consume']];`
     : null
 
+  // DXP Inspector: only when switched on (?inspect=1) and never in CMS preview.
+  const inspecting = await inspectorEnabled()
+
   // Official ODP stub — queues method calls until zaius-min.js loads, so
   // window.zaius is usable immediately (pageview tracking + customer()).
   const odpStub = odpPublicKey
@@ -232,6 +239,11 @@ export default async function RootLayout({
         {/* ODP tracker stub — blocking so window.zaius exists before tracking runs. */}
         {odpStub && (
           <script dangerouslySetInnerHTML={{ __html: odpStub }} suppressHydrationWarning />
+        )}
+        {/* DXP Inspector recorder: runs right after the ODP stub so it sees every call. Gated; see
+            lib/inspector/probe-script.ts. */}
+        {inspecting && (
+          <script dangerouslySetInnerHTML={{ __html: PROBE_SCRIPT }} suppressHydrationWarning />
         )}
         {/* Hand the FX SDK key to the browser client without threading props. */}
         {fxSdkKey && (
@@ -266,6 +278,11 @@ export default async function RootLayout({
         {/* FX boot + ODP pageview tracking (client). Self-guards on window.zaius
             / the SDK key, so rendering it when only one of the two is set is safe. */}
         {(odpPublicKey || fxSdkKey) && <OptimizelyTracking />}
+        {/* "Behind the page" DXP Inspector. Renders nothing unless switched on with ?inspect=1
+            (see lib/inspector/constants.ts); never in CMS preview/draft. Streams in last. */}
+        <Suspense fallback={null}>
+          <InspectorRoot settings={settings} locale={locale} fx={!!fxSdkKey} web={!!webExpProjectId} odp={!!odpPublicKey} />
+        </Suspense>
         {/* External scripts that must not trigger React 19's "Encountered a script tag"
             warning. next/script afterInteractive injects via useEffect after hydration —
             React never renders a <script> element during reconciliation, so no warning.

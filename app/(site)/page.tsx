@@ -10,6 +10,7 @@ import { NextPreviewComponent } from '@optimizely/cms-sdk/react/nextjs'
 import { CompositionRenderer } from '@/lib/CompositionRenderer'
 import Script from 'next/script'
 import CmsPage from './[...slug]/page'
+import { recordPage } from '@/lib/inspector/collector'
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>
@@ -50,6 +51,7 @@ async function HomePage({ searchParams }: Props) {
 
   const exp: any = await fetchHome(locale, baseUrl)
   if (!exp?.composition?.nodes) notFound()
+  recordPage(exp)
 
   // Organization + WebSite graph, as on every inner page (the homepage had none).
   const settings = await getSiteSettings(await getRequestDomain(), locale)

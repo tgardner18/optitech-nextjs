@@ -173,6 +173,11 @@ export function initBrowserFxClient(): Promise<BrowserFxClient | null> {
         attributes?: Record<string, unknown>
         eventTags?: Record<string, unknown>
       }) => {
+        // DXP Inspector hook: records the event when the drawer's recorder is installed.
+        try {
+          const dxi = (window as unknown as { __dxi?: { fx: unknown[]; add: (l: unknown[], r: unknown) => void; clip: (v: unknown) => unknown } }).__dxi
+          dxi?.add(dxi.fx, { t: Math.round(performance.now()), name: payload.eventKey, tags: dxi.clip(payload.eventTags) })
+        } catch { /* never affect tracking */ }
         if (typeof window === 'undefined' || !window.zaius) return
         if (odpDirectEvents.has(payload.eventKey)) return
         try {

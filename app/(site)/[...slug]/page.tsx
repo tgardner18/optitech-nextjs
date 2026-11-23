@@ -45,6 +45,7 @@ import { getCommerceSettings, currencyForLocale, getMarketCookie } from '@/lib/c
 import { matchPdpPath, resolvePdp, previewProductFor } from '@/lib/commerce/pdp'
 import ProductDetailPage from '@/components/pages/ProductDetailPage'
 import { resolveCmsUrl } from '@/lib/resolveCmsUrl'
+import { recordPage } from '@/lib/inspector/collector'
 
 export const revalidate = 60
 
@@ -324,6 +325,8 @@ async function CmsPage({ params, searchParams }: Props) {
   const fullPageUrl = `${siteOrigin}${path}`
 
   let exp: any
+  // CMS variation actually served (for the DXP Inspector); null = the original.
+  let servedVariation: string | null = null
   if (dm.isEnabled && sp_str('preview_token')) {
     // Preview: locale comes from the CMS editor (sp loc param)
     const previewLocale = sp_str('loc') || locale
@@ -394,10 +397,16 @@ async function CmsPage({ params, searchParams }: Props) {
         const variant = await getLocalizedContentByPath(
           path, locale, baseUrl, decision.contentVariation,
         )
-        if (variant?.composition?.nodes) exp = variant
+        if (variant?.composition?.nodes) {
+          exp = variant
+          servedVariation = decision.contentVariation
+        }
       }
     }
   }
+
+  // Tell the DXP Inspector which page this request served (cheap; no-op unless the drawer is on).
+  if (exp) recordPage(exp, { variation: servedVariation })
 
   if (!exp?.composition?.nodes) {
     // Blog page — _page type rendered by its own component, not a composition

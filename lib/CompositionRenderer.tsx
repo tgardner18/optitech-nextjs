@@ -13,6 +13,7 @@ import { OptimizelyComponent } from '@optimizely/cms-sdk/react/server'
 import { DisplayTemplates } from '@optimizely/cms-sdk'
 import { Fragment } from 'react'
 import { anchorIdFor } from '@/lib/anchors'
+import { XrayEnd, XrayMarker } from '@/components/inspector/XrayMarker'
 
 const { parseDisplaySettings } = DisplayTemplates
 
@@ -22,7 +23,7 @@ function isComponentNode(node: any): boolean {
 
 export function CompositionRenderer({ nodes }: { nodes: any[] }) {
   const taken = new Set<string>()
-  return nodes.map((node) => {
+  const blocks = nodes.map((node, index) => {
     const rendered = renderNode(node)
     if (!rendered) return null
     // Invisible in-page anchor target (see lib/anchors.ts); zero height, so it never affects layout.
@@ -30,10 +31,18 @@ export function CompositionRenderer({ nodes }: { nodes: any[] }) {
     return (
       <Fragment key={node.key}>
         {anchor && <span id={anchor} className="ot-anchor" aria-hidden="true" />}
+        {/* DXP Inspector x-ray: renders nothing unless ?inspect=1 is on (components/inspector/XrayMarker.tsx). */}
+        <XrayMarker node={node} index={index} />
         {rendered}
       </Fragment>
     )
   })
+  return (
+    <>
+      {blocks}
+      <XrayEnd />
+    </>
+  )
 }
 
 function renderNode(node: any) {

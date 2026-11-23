@@ -14,9 +14,11 @@
  *
  * GET is also supported for manual cache-busting from the browser.
  */
-import { type NextRequest, NextResponse } from 'next/server'
+import { after, type NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { resetClient } from '@/lib/fx'
+import { recordWebhook } from '@/lib/inspector/webhook-store'
+import { summarizeFxWebhook } from '@/lib/inspector/webhooks'
 
 // node:crypto requires the Node.js runtime (not Edge).
 export const runtime = 'nodejs'
@@ -46,20 +48,30 @@ export async function POST(request: NextRequest) {
     resetClient()
 
     let trigger = 'unknown'
+    let parsedBody: unknown = null
     try {
       const parsed = JSON.parse(body)
+      parsedBody = parsed
       trigger = parsed?.event ?? 'unknown'
       console.log('[FX Webhook] Cache cleared — event:', trigger, 'timestamp:', parsed?.timestamp)
     } catch {
       console.log('[FX Webhook] Cache cleared — no body parsed')
     }
 
+    // DXP Inspector Live feed (summary only; see lib/inspector/webhooks.ts).
+    after(() => recordWebhook(summarizeFxWebhook(parsedBody)))
     return NextResponse.json({ ok: true, trigger })
   }
 
   // No secret configured — accept without verification.
   resetClient()
   console.log('[FX Webhook] Cache cleared (no secret configured, skipping verification)')
+  const unverified = await request.text().catch(() => '')
+  after(() => {
+    let parsed: unknown = null
+    try { parsed = JSON.parse(unverified) } catch { /* not JSON: summary falls back to defaults */ }
+    return recordWebhook(summarizeFxWebhook(parsed))
+  })
   return NextResponse.json({ ok: true, trigger: 'unverified' })
 }
 
@@ -67,5 +79,6 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   resetClient()
   console.log('[FX Webhook] Cache cleared manually via GET')
+  after(() => recordWebhook(summarizeFxWebhook(null, true)))
   return NextResponse.json({ ok: true, trigger: 'manual' })
 }

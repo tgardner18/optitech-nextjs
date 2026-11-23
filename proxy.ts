@@ -40,6 +40,7 @@ import { isSupportedLocale, DEFAULT_LOCALE } from '@/lib/i18n/config'
 import type { Locale } from '@/lib/i18n/config'
 import { verifySessionToken, SESSION_COOKIE } from '@/lib/admin/auth'
 import { ACQ_COOKIE, ACQ_MAX_AGE, captureAcquisition } from '@/lib/acquisition'
+import { INSPECT_COOKIE, INSPECT_HEADER, INSPECT_PARAM } from '@/lib/inspector/constants'
 
 /** Header name used by next-intl server APIs (getLocale, getRequestConfig). */
 const LOCALE_HEADER = 'X-NEXT-INTL-LOCALE'
@@ -98,7 +99,25 @@ export default async function proxy(request: NextRequest) {
     : captureAcquisition(request.nextUrl, request.headers.get('host'), request.headers.get('referer'))
   if (acquisition) request.cookies.set(ACQ_COOKIE, acquisition)
 
+  // ── DXP Inspector gate ──────────────────────────────────────────────────────────────────
+  // ?inspect=1 (or =open) turns the "Behind the page" drawer on for this browser session,
+  // ?inspect=0 turns it off. See lib/inspector/constants.ts.
+  const inspectParam = request.nextUrl.searchParams.get(INSPECT_PARAM)
+  const inspectTurnOn  = inspectParam === '1' || inspectParam === 'open'
+  const inspectTurnOff = inspectParam === '0'
+  const inspectOn = inspectTurnOff ? false : inspectTurnOn || request.cookies.get(INSPECT_COOKIE)?.value === '1'
+
   const setVisitorId = (res: NextResponse): NextResponse => {
+    if (inspectTurnOn) {
+      res.cookies.set(INSPECT_COOKIE, '1', {
+        httpOnly: true, // only the server needs to read it
+        secure:   process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path:     '/',
+      }) // session cookie: gone when the browser closes
+    } else if (inspectTurnOff) {
+      res.cookies.delete(INSPECT_COOKIE)
+    }
     if (acquisition) {
       res.cookies.set(ACQ_COOKIE, acquisition, {
         httpOnly: false, // read by the storefront for purchase tags
@@ -169,6 +188,9 @@ export default async function proxy(request: NextRequest) {
   // Layouts cannot see the URL; expose the locale-stripped path so the site layout
   // can look up the page type and drop the shell for standalone pages.
   headers.set('x-internal-path', internalPath)
+  // Only the proxy may switch the inspector on: drop whatever the client sent, then set it ourselves.
+  headers.delete(INSPECT_HEADER)
+  if (inspectOn) headers.set(INSPECT_HEADER, '1')
 
   // ── 3. Rewrite or pass through ────────────────────────────────────────────
   if (internalPath !== pathname) {

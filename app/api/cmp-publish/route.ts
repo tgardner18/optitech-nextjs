@@ -1,4 +1,6 @@
-import { type NextRequest, NextResponse } from 'next/server'
+import { after, type NextRequest, NextResponse } from 'next/server'
+import { recordWebhook } from '@/lib/inspector/webhook-store'
+import { summarizeCmpWebhook } from '@/lib/inspector/webhooks'
 import {
   putPublishDelivery,
   getLatestPublishDelivery,
@@ -192,6 +194,9 @@ export async function POST(req: NextRequest) {
   if (process.env.NODE_ENV !== 'production') {
     console.log('[cmp-publish] webhook received:\n' + JSON.stringify({ meta, cmsWrite, body }, null, 2))
   }
+
+  // DXP Inspector Live feed: event name and CMS outcome only (see lib/inspector/webhooks.ts).
+  after(() => recordWebhook(summarizeCmpWebhook(eventName, cmsWrite?.status)))
 
   return NextResponse.json({ ok: true, eventName, cmsWrite, captured: meta })
 }

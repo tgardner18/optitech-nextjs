@@ -7,6 +7,7 @@ import { resolveCornerStyle, resolvePrimaryFont, resolveMotionScale, resolveNavb
 import type { Locale } from '@/lib/i18n/config'
 import { getLocale as getNextIntlLocale } from 'next-intl/server'
 import { setRequestHost } from '@/lib/resolveCmsUrl'
+import { instrumentGraphClient } from '@/lib/inspector/instrument'
 
 // setContext is called per-request to tell the SDK the active locale.
 // Import lazily to avoid pulling in React server-only code at module init.
@@ -26,7 +27,9 @@ function ensureInitialized() {
 
 export function getClient() {
   ensureInitialized()
-  return _getClient()
+  // Times every Graph request for the DXP Inspector (idempotent). Recording is cheap and always on;
+  // nothing is serialised unless the inspector is enabled. See lib/inspector/instrument.ts.
+  return instrumentGraphClient(_getClient())
 }
 
 /**

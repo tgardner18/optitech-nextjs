@@ -12,6 +12,7 @@ import type { OptimizelySegmentOption } from '@optimizely/optimizely-sdk'
 import { getOptimizelyClient } from './client'
 import { ACQ_COOKIE, parseAcquisition } from '@/lib/acquisition'
 import type { VariantDecision, ContentVariantDecision } from './types'
+import { startFxCapture, type SegmentResult } from '@/lib/inspector/fx-capture'
 
 const USER_ID_COOKIE = 'optimizely_user_id'
 /** Demo persona segment written by the storefront sign-in (lib/commerce/storage.ts). */
@@ -66,12 +67,14 @@ async function buildAttributes(locale: string): Promise<Record<string, string>> 
 async function attachSegments(
   userContext: { fetchQualifiedSegments: (opts: OptimizelySegmentOption[]) => Promise<boolean>; qualifiedSegments: string[] | null },
   label: string,
-): Promise<void> {
+): Promise<SegmentResult> {
   try {
-    await userContext.fetchQualifiedSegments(SEGMENT_FETCH_OPTIONS)
+    const fetched = await userContext.fetchQualifiedSegments(SEGMENT_FETCH_OPTIONS)
     if (DEV) console.log(`[FX${label}] qualifiedSegments:`, userContext.qualifiedSegments)
+    return { fetched: fetched === true, list: userContext.qualifiedSegments ?? [] }
   } catch (error) {
     console.warn(`[FX${label}] segment fetch failed:`, error)
+    return { fetched: false, list: [] }
   }
 }
 
@@ -93,19 +96,24 @@ export async function resolveVariant(
     ruleKey: null, variables: {}, reasons: ['FX unavailable, using fallback'],
   }
 
+  // DXP Inspector: null (and free) unless the drawer is switched on for this request.
+  const capture = opts.sdkKey ? await startFxCapture('flag', flagKey) : null
+
   try {
     const client = await getOptimizelyClient(opts.sdkKey)
-    if (!client) return fallback
+    if (!client) { capture?.unavailable(); return fallback }
 
     const attributes = { ...(await buildAttributes(opts.locale ?? 'en')), ...(opts.attributes ?? {}) }
     const userContext = client.createUserContext(userId, attributes)
     if (!userContext) {
       console.error('[FX] Failed to create user context')
+      capture?.unavailable()
       return fallback
     }
 
-    await attachSegments(userContext, '')
-    const decision = userContext.decide(flagKey)
+    const segments = await attachSegments(userContext, '')
+    const decision = userContext.decide(flagKey, capture?.decideOptions)
+    capture?.finish({ client, decision, userId, attributes, segments })
 
     if (DEV) {
       console.log('[FX] Decision:', { flagKey, userId, variationKey: decision.variationKey, enabled: decision.enabled, reasons: decision.reasons })
@@ -122,6 +130,7 @@ export async function resolveVariant(
     }
   } catch (error) {
     console.error('[FX] Error resolving variant:', error)
+    capture?.unavailable()
     return fallback
   }
 }
@@ -151,19 +160,24 @@ export async function resolveContentVariant(
     return fallback
   }
 
+  // DXP Inspector: null (and free) unless the drawer is switched on for this request.
+  const capture = opts.sdkKey ? await startFxCapture('content', flagKey) : null
+
   try {
     const client = await getOptimizelyClient(opts.sdkKey)
-    if (!client) return fallback
+    if (!client) { capture?.unavailable(); return fallback }
 
     const attributes = await buildAttributes(opts.locale ?? 'en')
     const userContext = client.createUserContext(userId, attributes)
     if (!userContext) {
       console.error('[FX:Content] Failed to create user context')
+      capture?.unavailable()
       return fallback
     }
 
-    await attachSegments(userContext, ':Content')
-    const decision = userContext.decide(flagKey)
+    const segments = await attachSegments(userContext, ':Content')
+    const decision = userContext.decide(flagKey, capture?.decideOptions)
+    capture?.finish({ client, decision, userId, attributes, segments })
 
     // Enabled + a real (non-"off") variation key → use it as the CMS slug.
     const raw = decision.variationKey
@@ -185,6 +199,7 @@ export async function resolveContentVariant(
     }
   } catch (error) {
     console.error('[FX:Content] Error resolving content variant:', error)
+    capture?.unavailable()
     return fallback
   }
 }
