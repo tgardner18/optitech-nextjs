@@ -160,3 +160,134 @@
 [data-block="tabs"] [data-part="list"]:not(:has([data-part="indicator"])) [data-part="tab"][aria-selected="true"] { background: var(--tb-ind); }
 [data-block="tabs"][data-style="underline"] [data-part="list"]:not(:has([data-part="indicator"])) [data-part="tab"][aria-selected="true"] { background: none; box-shadow: inset 0 -3px 0 var(--tb-ind); }
 [data-block="tabs"][data-style="underline"][data-position="side"] [data-part="list"]:not(:has([data-part="indicator"])) [data-part="tab"][aria-selected="true"] { box-shadow: inset 3px 0 0 var(--tb-ind); }
+
+/* ── Folder tabs (Tab Style: Button Group) ───────────────────────────────────────
+   No content-type change: TabsBlock.client.tsx derives two markup hooks from the existing
+   Tab Style value (folderRail): data-folder turns this on, data-rail picks the rail.
+   Button Group ships as data-rail="tonal"; "open" and "deep" are styled too, so mapping more
+   values later is a one-line change in the component.
+   The selected tab is cut from the panel's sheet. Its leading edge follows Corner Style.
+   Its trailing edge is one fixed S-curve (--tb-sw) that looks the same under Sharp, Soft and
+   Rounded, on purpose (see DESIGN.md).
+   Mixes use oklab, not oklch: two near-neutral colours mixed in oklch can lose their hue
+   (computed as `none`, painted as 0deg), which tints the rail pink on some themes. */
+[data-block="tabs"][data-folder] {
+  --tb-sw: 3.25rem;                          /* trailing S-curve width: fixed, ignores Corner Style */
+  --tb-fr: var(--ot-radius-control);         /* leading fillet: follows Corner Style              */
+  --tb-tr: var(--ot-radius-control);         /* leading top corner: follows Corner Style          */
+  --tb-pad: clamp(1.5rem, 4cqi, 2.75rem);    /* panel padding; the first label lines up with it   */
+  --tb-sheet: var(--ot-surface);
+  --tb-rail: transparent; --tb-rail-fg: var(--tb-fg); --tb-rail-muted: var(--tb-muted); --tb-rail-hover: var(--tb-hover);
+}
+/* Sheet (panel + selected tab) per Color and mode */
+[data-block="tabs"][data-folder][data-color="surface"] { --tb-sheet: var(--ot-canvas); }
+[data-block="tabs"][data-folder][data-rail="open"][data-color="canvas"] { --tb-sheet: color-mix(in oklab, var(--ot-fg) 3%, var(--ot-surface)); }
+[data-theme="dark"] [data-block="tabs"][data-folder]:is([data-color="canvas"], [data-color="surface"]) { --tb-sheet: color-mix(in oklab, var(--ot-fg) 6%, var(--ot-surface)); }
+/* Rails on Canvas and Surface */
+[data-block="tabs"][data-folder][data-rail="tonal"]:is([data-color="canvas"], [data-color="surface"]) {
+  --tb-rail: color-mix(in oklab, var(--ot-fg) 8%, var(--ot-surface));
+  --tb-rail-fg: var(--ot-fg); --tb-rail-muted: var(--ot-fg-muted); --tb-rail-hover: color-mix(in oklab, var(--ot-fg) 7%, transparent);
+}
+[data-theme="dark"] [data-block="tabs"][data-folder][data-rail="tonal"]:is([data-color="canvas"], [data-color="surface"]) { --tb-rail: color-mix(in oklab, var(--ot-fg) 5%, var(--ot-canvas)); --tb-rail-hover: color-mix(in oklab, var(--ot-fg) 8%, transparent); }
+[data-block="tabs"][data-folder][data-rail="deep"]:is([data-color="canvas"], [data-color="surface"]) {
+  --tb-rail: oklch(from var(--ot-brand) .3 calc(c * .28) h);
+  --tb-rail-fg: var(--ot-fg-on-brand); --tb-rail-muted: color-mix(in srgb, var(--ot-fg-on-brand) 76%, transparent); --tb-rail-hover: color-mix(in oklab, var(--ot-fg-on-brand) 11%, transparent);
+}
+[data-theme="dark"] [data-block="tabs"][data-folder][data-rail="deep"]:is([data-color="canvas"], [data-color="surface"]) { --tb-rail: oklch(from var(--ot-brand) .085 calc(c * .22) h); }
+/* Brand and Glass: a solid sheet lifted from the ground, the rail a scrim. A translucent
+   sheet would read darker over the rail than over the ground, so it stays solid. */
+[data-block="tabs"][data-folder][data-color="brand"] { --tb-sheet: oklch(from var(--ot-brand) calc(min(l, .46) + .04) c h); }
+[data-block="tabs"][data-folder][data-color="glass"] { --tb-sheet: oklch(from var(--ot-brand) .31 calc(c * .7) h); }
+[data-block="tabs"][data-folder][data-rail="tonal"]:is([data-color="brand"], [data-color="glass"]) { --tb-rail: rgb(0 0 0 / .2); }
+[data-block="tabs"][data-folder][data-rail="deep"]:is([data-color="brand"], [data-color="glass"]) { --tb-rail: rgb(0 0 0 / .36); }
+
+/* One card: rail on top, sheet below. The first tab sits flush with the card's left edge. */
+[data-block="tabs"][data-folder] [data-part="cols"] { gap: 0; border-radius: var(--ot-radius-surface); }
+[data-block="tabs"][data-folder]:not([data-rail="open"]) [data-part="cols"] { box-shadow: var(--tb-elev); }
+[data-block="tabs"][data-folder] [data-part="bar"] { align-items: flex-end; gap: .5rem; padding: 0 .625rem 0 0; background: var(--tb-rail); border-radius: var(--ot-radius-surface) var(--ot-radius-surface) 0 0; }
+[data-block="tabs"][data-folder]:not([data-rail="open"]) [data-part="bar"] { padding-top: .5rem; }
+[data-block="tabs"][data-folder][data-color="glass"]:not([data-rail="open"]) [data-part="bar"] { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+[data-block="tabs"][data-folder][data-style] [data-part="list"] {
+  flex: 0 1 auto; width: auto; align-items: flex-end; gap: .625rem;
+  padding: 0 calc(var(--tb-sw) / 2 + .25rem) 0 0;   /* room for the last tab's curve */
+  border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+[data-block="tabs"][data-folder] [data-part="panel"] {
+  background: var(--tb-sheet); border-radius: 0 0 var(--ot-radius-surface) var(--ot-radius-surface);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transition: border-radius .3s cubic-bezier(.16, 1, .3, 1);
+}
+[data-block="tabs"][data-folder][data-rail="open"] [data-part="panel"] { border-radius: var(--ot-radius-surface); }
+[data-block="tabs"][data-folder][data-rail="open"] [data-part="cols"]:has([data-part="indicator"][data-edge="start"]) [data-part="panel"] { border-top-left-radius: 0; }
+[data-block="tabs"][data-folder] [data-part="panel"]:focus-visible { outline-offset: -4px; }
+
+/* Triggers: muted on the rail, a soft chip on hover, full ink once they join the sheet */
+[data-block="tabs"][data-folder][data-style] [data-part="tab"] {
+  --tb-pl: 1.25rem; min-width: 0; min-height: 2.875rem; padding: .875rem 1.25rem .875rem var(--tb-pl);
+  border-radius: var(--tb-tr) var(--tb-tr) 0 0; background: none; box-shadow: none; color: var(--tb-rail-muted);
+}
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]:first-of-type { --tb-pl: var(--tb-pad); }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]::after { display: none; }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]::before { content: ""; position: absolute; inset: .375rem .25rem .375rem max(.125rem, calc(var(--tb-pl) - 1rem)); z-index: -1; border-radius: var(--ot-radius-control); background: var(--tb-rail-hover); opacity: 0; transition: opacity .2s; }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]:not([aria-selected="true"]):hover { color: var(--tb-rail-fg); background: none; }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]:not([aria-selected="true"]):hover::before { opacity: 1; }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"][aria-selected="true"] { color: var(--tb-fg); }
+[data-block="tabs"][data-folder][data-style] [data-part="tab"]:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+
+/* The selected tab: a piece of sheet that slides. The component sets --ind-w/--ind-h and a translate.
+   Leading edge: a Corner Style fillet. Trailing edge: one S-curve, flat at the top, flat on the panel. */
+[data-block="tabs"][data-folder][data-style] [data-part="indicator"] {
+  width: calc(var(--ind-w, 0px) - var(--tb-sw) / 2); height: var(--ind-h, 0px);
+  background: var(--tb-sheet); border-radius: var(--tb-tr) 0 0 0; box-shadow: none; clip-path: none;
+  transition: transform .42s cubic-bezier(.16, 1, .3, 1), width .42s cubic-bezier(.16, 1, .3, 1), height .42s cubic-bezier(.16, 1, .3, 1), border-radius .3s;
+}
+[data-block="tabs"][data-folder] [data-part="indicator"]::before,
+[data-block="tabs"][data-folder] [data-part="indicator"]::after { content: ""; position: absolute; bottom: 0; }
+[data-block="tabs"][data-folder] [data-part="indicator"]::before {
+  right: 100%; width: var(--tb-fr); height: var(--tb-fr); transition: opacity .2s;
+  background: radial-gradient(circle at 0 0, transparent calc(var(--tb-fr) - .5px), var(--tb-sheet) var(--tb-fr));
+}
+[data-block="tabs"][data-folder] [data-part="indicator"]::after {
+  left: calc(100% - 1px); width: calc(var(--tb-sw) + 1px); height: 100%; background: var(--tb-sheet);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C50 0 50 100 100 100H0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C50 0 50 100 100 100H0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+/* Selected tab flush with the card edge: no leading fillet; in Open, it takes the card's corner */
+[data-block="tabs"][data-folder] [data-part="indicator"][data-edge="start"]::before { opacity: 0; }
+[data-block="tabs"][data-folder][data-rail="open"][data-style] [data-part="indicator"][data-edge="start"] { border-top-left-radius: var(--ot-radius-surface); }
+/* Before first measure: the tab carries the sheet itself */
+[data-block="tabs"][data-folder][data-style] [data-part="list"]:not(:has([data-part="indicator"])) [data-part="tab"][aria-selected="true"] { background: var(--tb-sheet); box-shadow: none; }
+
+/* Auto-play: progress runs along the top of the selected tab, clear of the curve */
+[data-block="tabs"][data-folder][data-style] [data-part="progress"] { left: var(--tb-pl); top: .375rem; bottom: auto; height: 2px; opacity: 1; background: var(--tb-ind); --tb-pmax: calc(100% - var(--tb-pl) - 1.25rem); animation-name: tb2-progress-in; }
+[data-block="tabs"][data-folder] [data-part="pause"] { align-self: center; margin-left: auto; width: 2.25rem; height: 2.25rem; background: var(--tb-rail-hover); color: var(--tb-rail-fg); }
+[data-block="tabs"][data-folder]:not([data-rail="open"]) [data-part="pause"] { margin-top: -.5rem; }
+[data-block="tabs"][data-folder] [data-part="pause"]:focus-visible { outline-color: currentColor; }
+
+/* Side: the tab joins the sheet on its right edge. The trailing edge is the bottom, so it gets a
+   larger fixed fillet (half the curve width). A full S there would stretch across the rail. */
+@container tabs (min-width: 48rem) {
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="cols"] { align-items: stretch; }
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="bar"] { align-items: stretch; padding: .625rem 0 .625rem .5rem; border-radius: var(--ot-radius-surface) 0 0 var(--ot-radius-surface); }
+  [data-block="tabs"][data-folder][data-rail="open"][data-position="side"] [data-part="bar"] { padding-left: 0; }
+  [data-block="tabs"][data-folder][data-style][data-position="side"] [data-part="list"] { align-items: stretch; gap: .125rem; padding: var(--tb-fr) 0 calc(var(--tb-sw) / 2) 0; }
+  [data-block="tabs"][data-folder][data-style][data-position="side"] [data-part="tab"] { --tb-pl: 1.25rem; justify-content: flex-start; text-align: left; border-radius: var(--tb-tr) 0 0 calc(var(--tb-sw) / 2); }
+  [data-block="tabs"][data-folder][data-style][data-position="side"] [data-part="tab"]::before { inset: .125rem .375rem .125rem .25rem; }
+  [data-block="tabs"][data-folder][data-style][data-position="side"] [data-part="indicator"] { width: var(--ind-w, 0px); border-radius: var(--tb-tr) 0 0 calc(var(--tb-sw) / 2); }
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="indicator"]::before { right: 0; bottom: 100%; }
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="indicator"]::after {
+    left: auto; right: 0; top: 100%; bottom: auto; width: calc(var(--tb-sw) / 2); height: calc(var(--tb-sw) / 2); -webkit-mask: none; mask: none;
+    background: radial-gradient(circle at 0 100%, transparent calc(var(--tb-sw) / 2 - .5px), var(--tb-sheet) calc(var(--tb-sw) / 2));
+  }
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="panel"] { border-radius: 0 var(--ot-radius-surface) var(--ot-radius-surface) 0; }
+  [data-block="tabs"][data-folder][data-rail="open"][data-position="side"] [data-part="panel"] { border-radius: var(--ot-radius-surface); }
+  [data-block="tabs"][data-folder][data-position="side"] [data-part="pause"] { align-self: flex-start; margin: .5rem 0 0 .75rem; }
+}
+
+/* Entrance: rail and sheet rise together; staggering them would split the card mid-animation */
+@media (prefers-reduced-motion: no-preference) {
+  [data-block="tabs"][data-folder][data-animate]:not([data-in]) [data-part="cols"] { opacity: 0; }
+  [data-block="tabs"][data-folder][data-animate]:not([data-in]) :is([data-part="bar"], [data-part="panel"]) { opacity: 1; }
+  [data-block="tabs"][data-folder][data-in] :is([data-part="bar"], [data-part="panel"]) { animation: none; }
+  [data-block="tabs"][data-folder][data-in] [data-part="cols"] { animation: tb2-rise .7s .06s cubic-bezier(.16, 1, .3, 1) both; }
+}
+@media (prefers-reduced-motion: reduce) { [data-block="tabs"][data-folder] [data-part="indicator"] { transition: none; } }

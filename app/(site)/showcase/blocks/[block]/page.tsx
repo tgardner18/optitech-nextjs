@@ -1309,7 +1309,7 @@ function TabsShowcase() {
       <VariantGroup label="Tab styles · canvas · top position · text only" />
       {(['underline', 'pill', 'buttonGroup'] as const).map(tabStyle => (
         <div key={tabStyle} className="border-t border-fg/5">
-          <VariantLabel label={`tabStyle: "${tabStyle}"`} />
+          <VariantLabel label={`tabStyle: "${tabStyle}"${tabStyle === 'buttonGroup' ? ' · folder tabs' : ''}`} />
           <OT_TabsBlock content={{ tabs: TABS_CONTENT } as any} displaySettings={{ tabStyle, tabPosition: 'top', color: 'canvas', contentLayout: 'textOnly', triggerAlign: 'left', autoPlay: 'off' }} />
         </div>
       ))}

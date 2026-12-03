@@ -276,6 +276,8 @@ Use `"col2"` for 4 or fewer feature items.
 { "displayTemplate": "OT_TabsDefault", "settings": { "tabStyle": "underline", "tabPosition": "top", "color": "canvas", "contentLayout": "textOnly", "autoPlay": "on", "autoPlayDuration": "s5" } }
 ```
 
+`tabStyle` values: `underline` (default, quiet), `pill`, `buttonGroup`. `buttonGroup` renders as **folder tabs**: the tabs sit on a rail and the selected tab joins the panel as one surface. Choose it when the tabs should read as one contained card, such as a product tour or comparison.
+
 ### OT_QuoteBlock
 
 ```

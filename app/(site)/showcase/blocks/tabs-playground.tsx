@@ -25,7 +25,7 @@ export default function TabsPlayground() {
           options: [
             { label: 'Underline',    value: 'underline'    },
             { label: 'Pill',         value: 'pill'         },
-            { label: 'Button Group', value: 'buttonGroup'  },
+            { label: 'Button Group (folder)', value: 'buttonGroup' },
           ],
         },
         {

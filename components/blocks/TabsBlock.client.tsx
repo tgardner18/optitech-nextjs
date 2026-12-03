@@ -61,6 +61,19 @@ function ctaVariant(color: ColorCtx): 'brand' | 'ghost' {
   return color === 'brand' || color === 'glass' ? 'ghost' : 'brand'
 }
 
+/**
+ * Folder tabs: the selected tab is cut from the panel's own sheet and sweeps into it.
+ * Derived from the existing Tab Style value, so the content type is unchanged: Button Group
+ * renders as folder tabs on a tonal rail. Underline and Pill render as before.
+ * tabs.css ([data-folder]) also styles 'open' and 'deep' rails, so mapping more values
+ * later is a one-line change here.
+ */
+export type FolderRail = 'open' | 'tonal' | 'deep'
+
+export function folderRail(tabStyle: TabsStyleOptions['tabStyle']): FolderRail | undefined {
+  return tabStyle === 'buttonGroup' ? 'tonal' : undefined
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function TabsBlockClient({
@@ -102,13 +115,15 @@ export default function TabsBlockClient({
   const reducedMotion = usePrefersReducedMotion()
 
   // Panel height lock — prevents layout shift on tab change
-  const panelContentRef              = useRef<HTMLDivElement>(null)
+  const panelRef                     = useRef<HTMLDivElement>(null)
   const [panelMinHeight, setPanelMinHeight] = useState(0)
 
-  // Track max observed panel height to prevent layout shift
+  // Track the tallest panel seen so far. Measure the panel itself, not its content: the panel
+  // is border-box, so a lock taken from the content height leaves out the padding and a
+  // shorter tab could still shrink the panel by up to twice its padding.
   useLayoutEffect(() => {
-    if (panelContentRef.current) {
-      const h = panelContentRef.current.offsetHeight
+    if (panelRef.current) {
+      const h = panelRef.current.offsetHeight
       if (h > panelMinHeight) setPanelMinHeight(h)
     }
   })
@@ -164,6 +179,7 @@ export default function TabsBlockClient({
   if (isEmpty) return null
 
   const showAutoPlay = autoPlay && !reducedMotion
+  const rail = folderRail(tabStyle)
   const hasHeader = Boolean(eyebrow || heading)
   const headingId = `tabs-h-${instanceId}`
   const panelId   = `panel-${instanceId}`
@@ -182,6 +198,8 @@ export default function TabsBlockClient({
       data-layout={layoutNow}
       data-align={triggerAlign}
       data-auto={showAutoPlay ? 'on' : 'off'}
+      data-folder={rail ? '' : undefined}
+      data-rail={rail}
       // brand fill and glass ground are always dark
       data-theme={color === 'brand' || color === 'glass' ? 'dark' : undefined}
       data-paused={isPaused ? '' : undefined}
@@ -209,6 +227,7 @@ export default function TabsBlockClient({
               activeTab={activeTab}
               tabStyle={tabStyle}
               tabPosition={tabPosition}
+              folder={Boolean(rail)}
               showAutoPlay={showAutoPlay}
               progressKey={progressKey}
               autoPlayDuration={autoPlayDuration}
@@ -235,6 +254,7 @@ export default function TabsBlockClient({
           </div>
 
           <div
+            ref={panelRef}
             data-part="panel"
             role="tabpanel"
             id={panelId}
@@ -244,7 +264,6 @@ export default function TabsBlockClient({
           >
             <div
               key={activeTab}
-              ref={panelContentRef}
               data-part="enter"
               data-dir={dir ?? undefined}
               {...panelEditAttrs?.[activeTab]}
@@ -270,6 +289,8 @@ type TriggerBarProps = {
   activeTab:        number
   tabStyle:         TabsStyleOptions['tabStyle']
   tabPosition:      TabsStyleOptions['tabPosition']
+  /** Folder tabs: the indicator is a sliding piece of the panel sheet (see folderRail). */
+  folder:           boolean
   showAutoPlay:     boolean
   progressKey:      number
   autoPlayDuration: number
@@ -281,7 +302,7 @@ type TriggerBarProps = {
 }
 
 function TriggerBar({
-  tabs, activeTab, tabStyle, tabPosition,
+  tabs, activeTab, tabStyle, tabPosition, folder,
   showAutoPlay, progressKey, autoPlayDuration, instanceId, panelId, ariaLabel,
   reducedMotion, onSelect,
 }: TriggerBarProps) {
@@ -304,35 +325,38 @@ function TriggerBar({
   // .tab-indicator in globals.css). Measured in the strip's content
   // coordinates, so it scrolls with the triggers. null until first measure —
   // the per-button static indicators cover SSR and reduced-motion.
-  const [rect, setRect] = useState<
-    { x: number; y: number; w: number; h: number; sw: number; sh: number } | null
-  >(null)
-
-  // The side layout switches the underline indicator's axis at md.
-  const [mdUp, setMdUp] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const sync = () => setMdUp(mq.matches)
-    sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
-  }, [])
+  const [rect, setRect] = useState<{
+    x: number; y: number; w: number; h: number; sw: number; sh: number
+    /** The strip lays out as a column (side position at the container breakpoint). */
+    vertical: boolean
+    /** The active trigger sits flush with the start edge of the bar (folder: no leading fillet). */
+    edge: boolean
+  } | null>(null)
 
   const measure = useCallback(() => {
     const el  = scrollerRef.current
     const btn = buttonsRef.current[activeTab]
     if (!el || !btn) return
+    const x = btn.offsetLeft - el.clientLeft
+    // Read the axis from the strip's computed layout. The side layout flips on the block's
+    // container query (tabs.css), not the viewport, so a matchMedia check disagrees with the
+    // layout whenever the block sits in a narrow column.
+    const vertical = getComputedStyle(el).flexDirection === 'column'
+    const bar = el.parentElement
+    const flush = !bar || Math.abs(el.getBoundingClientRect().left - bar.getBoundingClientRect().left) <= 1
     setRect({
-      x:  btn.offsetLeft - el.clientLeft,
+      x,
       y:  btn.offsetTop  - el.clientTop,
       w:  btn.offsetWidth,
       h:  btn.offsetHeight,
       sw: el.scrollWidth,
       sh: el.scrollHeight,
+      vertical,
+      edge: !vertical && flush && x <= 1,
     })
   }, [activeTab])
 
-  useLayoutEffect(() => { measure() }, [measure, tabs.length, mdUp])
+  useLayoutEffect(() => { measure() }, [measure, tabs.length])
 
   // Re-measure when the strip or any trigger resizes (viewport, font load).
   useEffect(() => {
@@ -348,8 +372,10 @@ function TriggerBar({
   // 0→100% in the same color), so the sliding line would sit under it invisibly
   // — defer to the sweep there. Pill/buttonGroup progress overlays translucently
   // on top of the sliding chip, so those keep both.
+  // Folder tabs always mount it: the selected tab's sheet IS the indicator (reduced motion
+  // only drops its transition, in tabs.css).
   const slideIndicator =
-    !reducedMotion && rect !== null && !(tabStyle === 'underline' && showAutoPlay)
+    rect !== null && (folder || (!reducedMotion && !(tabStyle === 'underline' && showAutoPlay)))
 
   let indicatorClip: string | undefined
   if (rect) {
@@ -358,7 +384,7 @@ function TriggerBar({
     let top = y, right = sw - x - w, left = x
     let radius = '0'
     if (tabStyle === 'underline') {
-      if (isSide && mdUp) { left = 0; right = sw - 3 }  // vertical bar on the strip's left edge
+      if (rect.vertical)  { left = 0; right = sw - 3 }  // vertical bar on the strip's left edge
       else                { top = y + h - 3 }           // 3px strip under the active trigger
     } else {
       // Both pill and button-group follow the Corner Style axis (--radius-ot-control:
@@ -441,13 +467,25 @@ function TriggerBar({
       } as React.CSSProperties}
     >
       {/* Sliding active indicator — first in DOM so triggers paint above it */}
-      {slideIndicator && (
+      {slideIndicator && (folder ? (
+        // Folder: a real box that slides (transform + size), so its curves can sit outside the tab
+        <span
+          aria-hidden="true"
+          data-part="indicator"
+          data-edge={rect!.edge ? 'start' : undefined}
+          style={{
+            transform: `translate(${rect!.x}px, ${rect!.y}px)`,
+            '--ind-w': `${rect!.w}px`,
+            '--ind-h': `${rect!.h}px`,
+          } as React.CSSProperties}
+        />
+      ) : (
         <span
           aria-hidden="true"
           data-part="indicator"
           style={{ width: rect!.sw, height: rect!.sh, clipPath: indicatorClip }}
         />
-      )}
+      ))}
       {tabs.map((tab, i) => {
         const IconComp = tab.tabIcon && tab.tabIcon !== 'none' ? ICON_REGISTRY[tab.tabIcon] : null
         const isActive = activeTab === i

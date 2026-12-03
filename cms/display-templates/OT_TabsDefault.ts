@@ -7,7 +7,6 @@ export const OT_TabsDefault = displayTemplate({
   isDefault:   true,
   settings: {
 
-    // ── Tab trigger visual style ─────────────────────────────────────────────
 
     // ── Trigger placement ────────────────────────────────────────────────────
     tabPosition: {
