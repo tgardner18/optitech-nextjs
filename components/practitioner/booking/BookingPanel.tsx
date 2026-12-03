@@ -13,6 +13,7 @@ import BookingCalendar from './BookingCalendar'
 import BookingTimeSlots from './BookingTimeSlots'
 import BookingConfirmForm, { type BookingContactDetails } from './BookingConfirmForm'
 import PendingAppointment from './PendingAppointment'
+import { sendFormToOdp } from '@/lib/forms/odp'
 
 const WINDOW_BUSINESS_DAYS = 10
 const SUBMIT_DELAY_MS = 750
@@ -86,6 +87,8 @@ export default function BookingPanel({ practitioner }: Props) {
         requestedAt:  new Date().toISOString(),
       }
       save(booking)
+      // Name and email only. The notes are free text and stay on the page.
+      sendFormToOdp([{ name: 'name', label: 'Name', value: details.name }, { name: 'email', label: 'Email', value: details.email }], 'Appointment request')
       setSubmitting(false)
       setSelectedDay(null)
       setSelectedSlot(null)

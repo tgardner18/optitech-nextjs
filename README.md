@@ -361,6 +361,31 @@ If the Site Key on a profile does not match the ThemeManager Front-end Domain, t
 | Search query + result types | [`lib/search.ts`](lib/search.ts) |
 | Site key resolver | [`lib/optimizely.ts`](lib/optimizely.ts) (`getSiteKey`) |
 
+## Forms and Data Platform
+
+When a site has an ODP public key in its ThemeManager (`odpPublicKey`), submitting a form tells Data Platform who the visitor is, so a demo can show "anonymous" turning into "identified" (the inspector's ODP tab shows it live). With no key, nothing is sent and the form works as before.
+
+On a successful submit (after the form's own POST succeeds, and only once validation passes):
+
+- **`zaius.customer({ email }, { first_name, last_name, phone })`**, only when the visitor entered an email. ODP adds the visitor's cookie ID, which joins their earlier anonymous page views to the person.
+- **`zaius.event('web_form', { action: 'submission', form_name })`**, always. It carries no field values. `form_name` is the form's title.
+
+Covered: OptiForms forms from the CMS (`FormWrapper`), the campaign demo form, and the practitioner booking form (name and email only; the notes stay on the page).
+
+**How a CMS form field is recognised.** Forms are authored in the CMS, so there is no fixed field list. A field counts as the email, first name, last name, full name or phone if any one of these says so, checked in this order:
+
+1. Its **Auto Complete** value: `email`, `given-name`, `family-name`, `name`, `tel`.
+2. Its **Submission Field Name**: `email`, `first_name`, `last_name`, `phone` and similar spellings.
+3. Its **label**: "Work email", "First name", "Mobile phone" and similar.
+
+If none of those match, a field whose whole value is an email address is still used. A single "Full name" field is split at the first space. Nothing else is ever sent (company, notes, numbers and the rest would need custom fields created in ODP first), and passwords and files are never read. So the easiest way to make a form identify people is to label the field "Email" or set its Auto Complete to `email`.
+
+**Demo behavior.** The email is plus-addressed with this browser's demo id (`ada@acme.com` becomes `ada+k3f9a2@acme.com`, same inbox) so one presenter's demos do not pile into one profile. "Reset demo" (clearing localStorage) starts the next demo on a fresh profile. See `lib/commerce/demo-id.ts`.
+
+**In ODP.** `web_form` / `submission` is the event type and action Optimizely's own CMS-forms-to-ODP guide uses. To use it in a real-time audience, open the audience builder, choose Add Event Conditions > Connect New Event-Action Pair, and connect event type `web_form` and action `submission` once.
+
+Where things live: `lib/forms/odp.ts` (recognition and sending), `components/forms/FormWrapper.tsx` (the call), `tests/forms-odp.test.ts`.
+
 ## Deployment
 
 Deployed on **Vercel**. Set every environment variable from the sections above in the Vercel project (Production scope), then deploy.

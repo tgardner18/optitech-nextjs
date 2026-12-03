@@ -1,6 +1,11 @@
 import { rotateVisitorId, setFxAttribute } from '@/lib/fx/browser-client'
 import { trackSignIn } from '@/lib/commerce/track'
 import type { DemoPersona } from '@/lib/commerce/personas'
+import { demoEmail } from '@/lib/commerce/demo-id'
+
+// Re-exported so existing imports keep working. They live in demo-id.ts so a form can use them
+// without pulling the whole commerce tracker (which registers events as it loads) into the page.
+export { demoEmail, getDemoId } from '@/lib/commerce/demo-id'
 
 /**
  * Identify a signed-in demo persona to ODP and FX (browser only).
@@ -19,28 +24,6 @@ import type { DemoPersona } from '@/lib/commerce/personas'
  * loyalty_tier / home_city / home_country are custom ODP customer fields
  * (APP-006), listed in ODP_CUSTOMER_FIELDS and printed by `yarn fx:events`.
  */
-const DEMO_ID_KEY = 'ot_demo_id'
-const DEMO_ID = /^[a-z0-9]{6}$/
-
-let memoryDemoId: string | null = null
-
-/** This browser's demo id (6 chars), created on first use. */
-export function getDemoId(): string {
-  try {
-    const stored = window.localStorage.getItem(DEMO_ID_KEY)
-    if (stored && DEMO_ID.test(stored)) return stored
-  } catch { /* storage blocked — fall back to memory */ }
-  memoryDemoId ??= Math.random().toString(36).slice(2, 8).padEnd(6, '0')
-  try { window.localStorage.setItem(DEMO_ID_KEY, memoryDemoId) } catch { /* ignore */ }
-  return memoryDemoId
-}
-
-/** `name@example.com` → `name+<demoId>@example.com` (the ODP identifier only). */
-export function demoEmail(email: string, demoId = getDemoId()): string {
-  const at = email.indexOf('@')
-  return at > 0 ? `${email.slice(0, at)}+${demoId}${email.slice(at)}` : email
-}
-
 export function identifyPersona(p: DemoPersona): void {
   if (typeof window === 'undefined') return
   try {

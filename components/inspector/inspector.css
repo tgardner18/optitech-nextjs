@@ -581,3 +581,156 @@ body.dx-open .dxi .dx-launch{transform:translateY(160%);opacity:0;pointer-events
 @media (prefers-reduced-motion:reduce){
   .dxi .dx-scrim,.dxi .dx.full.open,.dxi-xray .xc,.dxi .blocks .bdet{animation:none!important}
 }
+
+/* ── Tests + ODP redesign: decision paths, audience meters, identity graph, segment field, timeline ── */
+.dxi .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Decision path: connected nodes. Done = tick on LFGreen, stop = cross with a halo, wait = dashed. */
+.dxi .fpath{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.dxi .fp-s{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:0 3px;text-align:center}
+.dxi .fp-s + .fp-s::before{content:"";position:absolute;top:16px;right:50%;width:100%;height:0;border-top:3px solid var(--fir);transform-origin:left}
+.dxi .fp-s.wait::before{border-top-style:dashed;border-top-color:color-mix(in srgb,var(--fir) 45%,var(--n1))}
+.dxi .fp-n{position:relative;z-index:1;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--n1);box-shadow:inset 0 0 0 2px var(--fir)}
+.dxi .fp-n .ic{width:18px;height:18px;stroke-width:2.6}
+.dxi .fp-s.done .fp-n{background:var(--lf)}
+.dxi .fp-s.stop .fp-n{box-shadow:inset 0 0 0 3px var(--fir),0 0 0 5px var(--lf);animation:dxi-halo 2.2s ease-in-out infinite}
+.dxi .fp-s.wait .fp-n{background:var(--n3);box-shadow:none;outline:2px dashed color-mix(in srgb,var(--fir) 55%,var(--n1));outline-offset:-2px}
+.dxi .fp-n i{width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--fir) 45%,var(--n1))}
+.dxi .fp-l{font-size:13px;font-weight:700;line-height:1.1;margin-top:2px}
+.dxi .fp-v{max-width:100%;font:400 12px/1.25 var(--f-mono);letter-spacing:.02em;overflow-wrap:anywhere}
+.dxi .fp-s.stop .fp-v{padding:2px 8px;border-radius:12px;background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .fp-s.wait .fp-l,.dxi .fp-s.wait .fp-v{color:color-mix(in srgb,var(--fir) 66%,var(--n1))}
+.dxi .fpath.ghost .fp-v{font-size:11px}
+.dxi .offcard .fpath{margin:16px 0 14px}
+@keyframes dxi-halo{0%,100%{box-shadow:inset 0 0 0 3px var(--fir),0 0 0 5px rgba(171,255,68,1)}50%{box-shadow:inset 0 0 0 3px var(--fir),0 0 0 9px rgba(171,255,68,.35)}}
+@keyframes dxi-nodein{from{opacity:0;transform:scale(.5)}}
+@keyframes dxi-linein{from{transform:scaleX(0)}}
+.dxi .panel.in .fp-n{animation:dxi-nodein 420ms var(--ease) both;animation-delay:calc(120ms + var(--i) * 110ms)}
+.dxi .panel.in .fp-s.stop .fp-n{animation:dxi-nodein 420ms var(--ease) both,dxi-halo 2.2s ease-in-out calc(520ms + var(--i) * 110ms) infinite;animation-delay:calc(120ms + var(--i) * 110ms),0s}
+.dxi .panel.in .fp-s + .fp-s::before{animation:dxi-linein 360ms var(--ease) both;animation-delay:calc(40ms + var(--i) * 110ms)}
+
+/* Verdict and the one-line reason under a decision */
+.dxi .verdict{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}
+.dxi .verdict .vk{font-size:15px;font-weight:500}
+.dxi .verdict .lead{font-size:30px}
+.dxi .verdict.out .lead mark{background:var(--n3);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .verdict .vr{margin-left:auto;font:400 12px/1.2 var(--f-mono);letter-spacing:.03em;text-align:right}
+.dxi .because{font-size:14px;line-height:1.35;margin:8px 0 0;overflow-wrap:anywhere}
+.dxi .alloc + .ascale{margin-bottom:0}
+.dxi .abar .cell.none.mine{background:var(--n1);font-weight:700}
+.dxi .legend{margin:10px 0 0;line-height:1.4}
+
+/* Web Experimentation: one block per experiment */
+.dxi .xps{list-style:none;margin:6px 0 0;padding:0}
+.dxi .xp + .xp{margin-top:18px;padding-top:18px;border-top:1px solid var(--n3)}
+.dxi .xph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;min-width:0}
+.dxi .xph b{overflow-wrap:anywhere}
+.dxi .xwhy{font-size:14px;line-height:1.35;margin:16px 0 8px;overflow-wrap:anywhere}
+.dxi .xnote{font-size:13px;line-height:1.4;margin:10px 0 0}
+.dxi .xnote.go{padding:8px 10px;border-radius:var(--r-md);background:var(--lf);font-size:14px}
+.dxi .hint.warn{box-shadow:inset 0 0 0 1.5px var(--fir)}
+
+/* Audience rules as meters */
+.dxi .rules{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.dxi .rule{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--r-md);background:var(--n2)}
+.dxi .rule .rn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .rule .rn .ic{width:17px;height:17px}
+.dxi .rule.met .rn{background:var(--lf)}
+.dxi .rule.broken{background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .rule .rt{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.dxi .rule .rt .mono{font-weight:400}
+.dxi .rule .rm{display:flex;align-items:center;gap:10px}
+.dxi .pips{display:flex;gap:4px}
+.dxi .pips i{width:12px;height:12px;border-radius:50%;background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .pips i.on{background:var(--lf)}
+.dxi .rbadge{font:400 12px/1 var(--f-mono);letter-spacing:.02em;padding:5px 10px;border-radius:var(--r-pill);background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir);white-space:nowrap}
+.dxi .rule.met .rbadge{background:var(--lf)}
+
+/* Conversions as tiles */
+.dxi .convs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.dxi .convs li{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-md);background:var(--n2);min-width:0}
+.dxi .convs .cn{min-width:36px;text-align:center;font:800 30px/1 var(--f-head);font-variant-numeric:tabular-nums}
+.dxi .convs .ct{min-width:0}
+.dxi .convs .ct b{display:block;font-size:15px;overflow-wrap:anywhere}
+.dxi .convs .ct .cap{display:block;margin-top:3px;overflow-wrap:anywhere}
+
+/* ODP: identity graph */
+.dxi .idg{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);grid-template-rows:1fr 1fr;gap:20px 0;align-items:center;min-height:268px;padding:6px 0}
+.dxi .idl{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.dxi .idl .ring{fill:none;stroke:var(--fir);stroke-opacity:.3;stroke-width:1.3;stroke-dasharray:2 5;vector-effect:non-scaling-stroke}
+.dxi .idl line{stroke:var(--fir);stroke-width:2;vector-effect:non-scaling-stroke}
+.dxi .idl line.ghost{stroke-dasharray:5 6;stroke-opacity:.5}
+.dxi .panel.in .idl line{animation:dxi-fade 600ms ease both;animation-delay:calc(240ms + var(--i) * 110ms)}
+.dxi .idc{grid-column:2;grid-row:1 / span 2;position:relative;z-index:1;display:grid;place-items:center}
+.dxi .idc .pill{position:absolute;top:calc(50% + 53px);left:50%;transform:translateX(-50%)}
+.dxi .you{width:78px;height:78px;border-radius:50%;display:grid;place-items:center;background:var(--lf);box-shadow:inset 0 0 0 2.5px var(--fir),0 0 0 7px rgba(171,255,68,.4);animation:dxi-you 2.6s ease-in-out infinite}
+.dxi .you .ic{width:38px;height:38px;stroke-width:1.5}
+@keyframes dxi-you{0%,100%{box-shadow:inset 0 0 0 2.5px var(--fir),0 0 0 7px rgba(171,255,68,.4)}50%{box-shadow:inset 0 0 0 2.5px var(--fir),0 0 0 13px rgba(171,255,68,.14)}}
+.dxi .idn{position:relative;z-index:1;display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:10px 12px;border-radius:var(--r-md);background:var(--n2);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .idn.s0{grid-column:1;grid-row:1}
+.dxi .idn.s1{grid-column:1;grid-row:2}
+.dxi .idn.s2{grid-column:3;grid-row:1}
+.dxi .idn.s3{grid-column:3;grid-row:2}
+.dxi .idn.ghost{background:var(--n1);box-shadow:none;outline:1.5px dashed var(--fir);outline-offset:-1.5px}
+.dxi .idi{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--n1);box-shadow:inset 0 0 0 1.5px var(--fir)}
+.dxi .idn.ghost .idi{box-shadow:none;outline:1.5px dashed var(--fir);outline-offset:-1.5px}
+.dxi .idi .ic{width:17px;height:17px}
+.dxi .idn .it{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dxi .idn .il{font-size:13px;font-weight:700;line-height:1.15}
+.dxi .idn .iv{font-size:13px;overflow-wrap:anywhere}
+.dxi .idn .cap{font-size:11px;color:color-mix(in srgb,var(--fir) 72%,var(--n1))}
+.dxi .idn.ghost .iv,.dxi .idn.ghost .il{color:color-mix(in srgb,var(--fir) 70%,var(--n1))}
+.dxi .panel.in .idn{animation:dxi-rise 440ms var(--ease) both;animation-delay:calc(160ms + var(--i, 0) * 90ms)}
+
+/* ODP: segment field */
+.dxi .sfwrap{padding:14px;border-radius:var(--r-md);background:var(--n2)}
+.dxi .sfnum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.dxi .sfnum b{font:800 36px/1 var(--f-head);font-variant-numeric:tabular-nums}
+.dxi .sfnum span{font-size:14px;line-height:1.25}
+.dxi .sfield{display:block;width:100%;height:auto;overflow:visible}
+.dxi .sfield pattern circle{fill:color-mix(in srgb,var(--fir) 26%,var(--n2))}
+.dxi .sfield .halo{fill:var(--lf);fill-opacity:.45;transform-box:fill-box;transform-origin:center;animation:dxi-glow 2.6s ease-in-out infinite;transition:fill-opacity 200ms}
+.dxi .sfield .dot{fill:var(--lf);stroke:var(--fir);stroke-width:1.5;transform-box:fill-box;transform-origin:center;transition:stroke-width 200ms}
+.dxi .sfield .lit.hot .halo{fill-opacity:.8}
+.dxi .sfield .lit.hot .dot{stroke-width:2.6}
+.dxi .panel.in .sfield .dot{animation:dxi-dotin 520ms var(--ease) both;animation-delay:calc(260ms + var(--i) * 80ms)}
+@keyframes dxi-glow{0%,100%{transform:scale(1)}50%{transform:scale(1.3);opacity:.6}}
+@keyframes dxi-dotin{from{opacity:0;transform:scale(0)}}
+.dxi .pill.seg{cursor:pointer}
+.dxi .pill.seg.hot{box-shadow:inset 0 0 0 2px var(--fir)}
+.dxi .sfnone{margin:12px 0 0}
+
+/* ODP: what the page sent */
+.dxi .wire{display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:10px 12px;border-radius:var(--r-md);background:var(--n2)}
+.dxi .wire .wn{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;white-space:nowrap}
+.dxi .wire .wl{flex:1;min-width:28px;display:flex;justify-content:space-between;padding:0 6px}
+.dxi .wire .wl i{width:8px;height:8px;border-radius:50%;background:var(--fir);opacity:.2;animation:dxi-run 1.6s ease-in-out infinite}
+.dxi .wire .wl i:nth-child(2){animation-delay:.2s}
+.dxi .wire .wl i:nth-child(3){animation-delay:.4s}
+.dxi .wire .wl i:nth-child(4){animation-delay:.6s}
+@keyframes dxi-run{0%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:scale(1.2)}}
+.dxi .tl{list-style:none;margin:0;padding:0}
+.dxi .tl li{position:relative;display:grid;grid-template-columns:56px 14px minmax(0,1fr);gap:0 12px;padding-bottom:16px}
+.dxi .tl li:last-child{padding-bottom:0}
+.dxi .tmark{font:400 12px/1.5 var(--f-mono);letter-spacing:.03em;text-align:right;font-variant-numeric:tabular-nums}
+.dxi .tl .td{position:relative}
+.dxi .tl .td::before{content:"";position:absolute;left:50%;top:3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--lf);box-shadow:inset 0 0 0 2px var(--fir)}
+.dxi .tl li:not(:last-child) .td::after{content:"";position:absolute;left:50%;top:20px;bottom:-14px;width:2px;margin-left:-1px;background:var(--fir);opacity:.28}
+.dxi .tbody b{display:block;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.dxi .tbody .cap{display:block;margin-top:3px;overflow-wrap:anywhere}
+
+@container (max-width:470px){
+  .dxi .rule{grid-template-columns:auto minmax(0,1fr)}
+  .dxi .rule .rm{grid-column:2}
+  .dxi .idg{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);min-height:236px}
+  .dxi .you{width:60px;height:60px}
+  .dxi .you .ic{width:30px;height:30px}
+  .dxi .idc .pill{top:calc(50% + 44px)}
+  .dxi .idi{display:none}
+  .dxi .idn{padding:8px 10px}
+  .dxi .fp-v{font-size:11px}
+  .dxi .verdict .vr{margin-left:0;text-align:left;flex-basis:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  .dxi .fp-n,.dxi .fp-s::before,.dxi .you,.dxi .sfield .halo,.dxi .sfield .dot,.dxi .wire .wl i,.dxi .idl line,.dxi .idn{animation:none!important}
+}

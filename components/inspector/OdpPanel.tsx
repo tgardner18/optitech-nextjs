@@ -8,11 +8,13 @@
  * Platform directly with the site's public tracker ID, see lib/inspector/odp-segments.ts). It never
  * shows a profile's attributes: that needs ODP's private API.
  */
-import { useState } from 'react'
 import type { BrowserProbe, Connections, InspectorSnapshot } from '@/lib/inspector/types'
-import { formatMs, odpProblemText, shortId, tallyEvents } from '@/lib/inspector/summary'
+import { formatMs, odpPath, odpProblemText } from '@/lib/inspector/summary'
+import FlowPath from './FlowPath'
 import { Ic } from './icons'
-import { OffCard, SETUP_FIELD, plural } from './ui'
+import IdentityGraph from './IdentityGraph'
+import SegmentField from './SegmentField'
+import { Chip, OffCard, SETUP_FIELD, plural } from './ui'
 import type { OdpSegments } from './useOdpSegments'
 
 export default function OdpPanel({
@@ -60,8 +62,9 @@ export default function OdpPanel({
   }
 
   const identified = odp.identifiers.length > 0
-  const events = tallyEvents(odp.events)
   const fxRec = snapshot.fx.find((f) => f.segmentsFetched)
+  const recent = [...odp.events].sort((a, b) => b.t - a.t)
+  const shownEvents = recent.slice(0, 8)
 
   return (
     <>
@@ -79,25 +82,13 @@ export default function OdpPanel({
       </div>
 
       <div className="card">
-        <div className="eb">Identity<span className="r">what Data Platform knows this visit as</span></div>
-        <dl className="kv">
-          <div>
-            <dt><Ic n="person" />Anonymous ID</dt>
-            <dd>{odp.vuid ? <span className="mono">{shortId(odp.vuid, 8, 4)}</span> : 'Starting…'}</dd>
-          </div>
-          <div>
-            <dt><Ic n="key" />Identified as</dt>
-            <dd>
-              {identified
-                ? odp.identifiers.map((i) => (<span key={`${i.key}${i.value}`} className="pill line"><span className="mono">{i.key}</span>&nbsp;{i.value}</span>))
-                : <span className="notrec">Not yet</span>}
-            </dd>
-          </div>
-          <div>
-            <dt><Ic n="split" />Visitor ID</dt>
-            <dd><span className="mono">{shortId(visitorId, 6, 4)}</span></dd>
-          </div>
-        </dl>
+        <div className="eb">How this visit becomes a profile<span className="r">what the browser can see</span></div>
+        <FlowPath steps={odpPath(odp, segs)} label="How this visit becomes a profile in Data Platform" />
+      </div>
+
+      <div className="card">
+        <div className="eb">Who Data Platform thinks you are<span className="r">IDs on one profile</span></div>
+        <IdentityGraph odp={odp} visitorId={visitorId} />
       </div>
 
       <div className="card">
@@ -107,24 +98,31 @@ export default function OdpPanel({
 
       <div className="card">
         <div className="eb">
-          Events sent from this page
-          <span className="r">{odp.requests > 0 ? `${plural(odp.requests, 'request')} to Data Platform` : ''}</span>
+          What this page told Data Platform
+          <span className="r">{odp.requests > 0 ? `${plural(odp.requests, 'request')} sent` : ''}</span>
         </div>
-        {events.length > 0 ? (
-          <ul className="evlist">
-            {events.map((e) => (
-              <li key={e.name}>
-                <span className="ms">{e.count}×</span>
-                <span>
+        <div className="wire" aria-hidden="true">
+          <span className="wn"><Chip p="proxy" sm />This browser</span>
+          <span className="wl"><i /><i /><i /><i /></span>
+          <span className="wn"><Chip p="odp" sm />Data Platform</span>
+        </div>
+        {shownEvents.length > 0 ? (
+          <ol className="tl">
+            {shownEvents.map((e, i) => (
+              <li key={`${e.name}-${e.t}-${i}`}>
+                <span className="tmark">{formatMs(e.t)}</span>
+                <span className="td" aria-hidden="true" />
+                <span className="tbody">
                   <b>{e.name}</b>
-                  <span className="cap">{e.keys.length ? e.keys.join(', ') : 'no fields'} · last at {formatMs(e.last)}</span>
+                  <span className="cap">{e.keys.length ? `sent ${e.keys.join(', ')}` : 'no fields'}</span>
                 </span>
               </li>
             ))}
-          </ul>
+          </ol>
         ) : (
           <p className="cap">No events yet. A page view is sent as soon as the page loads.</p>
         )}
+        {recent.length > shownEvents.length && <p className="cap note">and {recent.length - shownEvents.length} earlier</p>}
         <p className="cap note">The browser can show that requests left this page, not that Data Platform received them.</p>
       </div>
 
@@ -143,34 +141,14 @@ function ValueCard({ text }: { text: string }) {
   )
 }
 
-/** How many chips to show before "show all". */
-const SHOW = 12
-
-const count = (n: number) => `${n.toLocaleString('en-US')} real-time ${n === 1 ? 'segment' : 'segments'}`
-
 function SegmentsBody({ segs, fxSegments }: { segs: OdpSegments; fxSegments: string[] | null }) {
-  const [all, setAll] = useState(false)
-
   if (segs.state === 'ok') {
-    const shown = all ? segs.member : segs.member.slice(0, SHOW)
     return (
       <>
-        {segs.member.length > 0 ? (
-          <div className="chips" style={{ marginTop: 0 }}>
-            {shown.map((n) => (<span key={n} className="pill ok">{n}</span>))}
-            {segs.member.length > SHOW && (
-              <button type="button" className="pill line" onClick={() => setAll((v) => !v)}>
-                {all ? 'Show fewer' : `Show all ${segs.member.length}`}
-              </button>
-            )}
-          </div>
-        ) : (
-          <p className="plainp">Not in any of the {count(segs.total)} yet.</p>
-        )}
+        <SegmentField total={segs.total} member={segs.member} fxSegments={fxSegments} />
         <p className="cap segcap">
-          {segs.member.length > 0 ? `In ${segs.member.length} of ${count(segs.total)} in this account. ` : ''}
           Segments update within a couple of minutes of an event.{' '}
-          <button type="button" className="lnk" onClick={segs.refresh} disabled={segs.busy}>{segs.busy ? 'Checking…' : 'Check again'}</button>
+          <button type="button" className="lnk" onClick={segs.refresh} disabled={segs.busy}>{segs.busy ? 'Checking\u2026' : 'Check again'}</button>
         </p>
       </>
     )

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown } from 'lucide-react'
+import { sendFormToOdp } from '@/lib/forms/odp'
 
 type Field = { id: string; label: string; error: string; half?: boolean; type?: string; autoComplete?: string; placeholder?: string; options?: string[] }
 
@@ -37,6 +38,7 @@ export default function CampaignDemoForm() {
     for (const f of FIELDS) if (!valid(f, vals[f.id] ?? '')) next[f.id] = f.error
     setErrs(next)
     if (Object.keys(next).length) { setTimeout(() => alertRef.current?.focus(), 0); return }
+    sendFormToOdp(FIELDS.map(f => ({ name: f.id, label: f.label, autocomplete: f.autoComplete, value: vals[f.id] ?? '' })), 'Request an invitation')
     setSent(true)
     setTimeout(() => doneRef.current?.focus(), 0)
   }

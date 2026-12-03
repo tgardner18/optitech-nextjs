@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CircleAlert } from 'lucide-react'
 import FormStepTracker from './FormStepTracker'
 import { FormRulesProvider, type FormDependencyRule } from './FormRulesContext'
+import { readFormEntries, sendFormToOdp } from '@/lib/forms/odp'
 
 type FieldError = { id: string; label: string; message: string }
 
@@ -112,6 +113,9 @@ export default function FormWrapper({ steps, title, description, submitUrl, conf
       return
     }
     setStatus('submitting')
+    // Read the form now: e.currentTarget is gone after the first await.
+    const form = e.currentTarget
+    const entries = readFormEntries(form)
     try {
       if (submitUrl) {
         // Formspree (and most form backends built for browser-navigation
@@ -129,10 +133,12 @@ export default function FormWrapper({ steps, title, description, submitUrl, conf
         const res = await fetch(submitUrl, {
           method:  'POST',
           headers: { Accept: 'application/json' },
-          body:    new FormData(e.currentTarget),
+          body:    new FormData(form),
         })
         if (!res.ok) throw new Error('Submission failed')
       }
+      // Only after the form really went through. A no-op when ODP is not on the page.
+      sendFormToOdp(entries, title ?? 'Form')
       setStatus('submitted')
     } catch {
       setStatus('error')

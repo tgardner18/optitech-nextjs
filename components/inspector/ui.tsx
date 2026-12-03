@@ -43,12 +43,15 @@ export function OffCard({
   title,
   error,
   field,
+  preview,
   children,
 }: {
   p: ProductKey
   title: string
   error?: boolean
   field?: string
+  /** A dashed sketch of what the product would show here, drawn between the text and the setup hint. */
+  preview?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -59,6 +62,7 @@ export function OffCard({
         <span className="pill line">{error ? 'Unavailable' : 'Not set up'}</span>
       </div>
       <p>{children}</p>
+      {!error && preview}
       {!error && field && (
         <div className="hint">
           <Ic n="plug" />

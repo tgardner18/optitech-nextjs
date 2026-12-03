@@ -509,3 +509,157 @@ export function formatUtc(iso: string | null | undefined): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? 'n/a' : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
+
+// ── Decision paths (Tests tab) and profile pipeline / segment field (ODP tab) ─────────────────────
+
+/**
+ * done = passed, stop = this is where the visitor was held back, wait = not reached (or not yet).
+ * The drawer draws these as a row of connected nodes, so a glance shows how far a visitor got.
+ */
+export type StepState = 'done' | 'stop' | 'wait'
+export interface FlowStep { key: string; label: string; value: string; state: StepState }
+
+const ellipsize = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}\u2026` : s)
+
+/** Marks the stop step and everything after it as not reached. `stopKey` null = nobody was held back. */
+function settle(steps: Omit<FlowStep, 'state'>[], stopKey: string | null, notReached: Partial<Record<string, string>> = {}): FlowStep[] {
+  let hit = false
+  return steps.map((s) => {
+    if (s.key === stopKey) { hit = true; return { ...s, state: 'stop' as const } }
+    if (hit) return { ...s, value: notReached[s.key] ?? s.value, state: 'wait' as const }
+    return { ...s, state: 'done' as const }
+  })
+}
+
+/** Flag, audience, traffic and variation for one Feature Experimentation decision. */
+export function fxPath(rec: FxRecord): FlowStep[] {
+  const a = rec.allocation
+  const mine = a ? a.ranges.find((r) => a.bucket >= r.start && a.bucket < r.end) : undefined
+  const inTest = a ? a.ranges.filter((r) => r.key).reduce((n, r) => n + (r.end - r.start), 0) / 100 : null
+  const leftOut = rec.ruleType === 'experiment' && !rec.variationKey
+  const stopKey = !leftOut ? null : mine && mine.key === null ? 'traffic' : rec.audiences ? 'audience' : 'traffic'
+  const traffic = rec.ruleType === 'rollout' ? 'Delivery rule' : inTest === null ? 'A/B test' : `${pct1(inTest)}% in test`
+  return settle(
+    [
+      { key: 'flag', label: 'Flag', value: 'Linked' },
+      { key: 'audience', label: 'Audience', value: rec.audiences ? ellipsize(rec.audiences, 30) : 'Everyone' },
+      { key: 'traffic', label: 'Traffic', value: stopKey === 'traffic' ? 'Not in test' : traffic },
+      { key: 'variation', label: 'Variation', value: fxLabel(rec) },
+    ],
+    stopKey,
+    { audience: 'Not reached', traffic: 'Not reached', variation: 'Original' },
+  ).map((s) => (s.key === 'audience' && s.state === 'stop' ? { ...s, value: 'Not a match' } : s))
+}
+
+/** Page, audience, traffic and variation for a Web Experimentation experiment the visitor is in. */
+export function webActivePath(a: { variation: string | null }): FlowStep[] {
+  return settle(
+    [
+      { key: 'page', label: 'Page', value: 'Matches' },
+      { key: 'audience', label: 'Audience', value: 'Matched' },
+      { key: 'traffic', label: 'Traffic', value: 'In the split' },
+      { key: 'variation', label: 'Variation', value: a.variation ?? 'Active' },
+    ],
+    null,
+  )
+}
+
+/** The same four steps for an experiment that runs here but left the visitor out: the stop is the reason. */
+export function webSkippedPath(x: Pick<WebSkipped, 'why'>): FlowStep[] {
+  const stopKey = x.why === 'audience' ? 'audience' : x.why === 'holdback' ? 'variation' : 'traffic'
+  const stopValue: Record<string, string> = { audience: 'Not a match', traffic: x.why === 'traffic' ? 'Not in the split' : 'Left out', variation: 'Holdback' }
+  return settle(
+    [
+      { key: 'page', label: 'Page', value: 'Matches' },
+      { key: 'audience', label: 'Audience', value: 'Matched' },
+      { key: 'traffic', label: 'Traffic', value: 'In the split' },
+      { key: 'variation', label: 'Variation', value: 'Original' },
+    ],
+    stopKey,
+    { audience: 'Not reached', traffic: 'Not reached', variation: 'Original' },
+  ).map((s) => (s.state === 'stop' ? { ...s, value: stopValue[s.key] } : s))
+}
+
+export type RuleState = 'met' | 'open' | 'broken' | 'unknown'
+export interface RuleView {
+  state: RuleState
+  /** "Viewed" or "Triggered". */
+  verb: string
+  name: string
+  window: string | null
+  seen: number
+  needs: number
+  /** One short status for the badge. */
+  badge: string
+}
+
+/** One audience rule as the drawer draws it: what it asks, how far this browser is, and a badge. */
+export function webRuleView(c: WebSkipped['checks'][number]): RuleView {
+  const state: RuleState = !c.tracked ? 'broken' : c.seen === null ? 'unknown' : c.seen >= c.needs ? 'met' : 'open'
+  const badge = { met: 'Met', open: 'Not yet', broken: 'Can\u2019t be recorded', unknown: 'Unknown' }[state]
+  return {
+    state,
+    verb: c.kind === 'page' ? 'Viewed' : 'Triggered',
+    name: c.name,
+    window: c.days ? `in the last ${c.days} days` : null,
+    seen: c.seen ?? 0,
+    needs: c.needs,
+    badge,
+  }
+}
+
+/** Four steps of how a visit becomes a profile in Data Platform, from what the browser can observe. */
+export function odpPath(odp: OdpProbe, segs: OdpSegmentsState): FlowStep[] {
+  const identified = odp.identifiers.length > 0
+  const sent = odp.events.length
+  const inN = segs.state === 'ok' ? segs.member.length : 0
+  return [
+    { key: 'tracker', label: 'Tracker', value: odp.state === 'on' ? 'Running' : 'Starting', state: odp.state === 'on' ? 'done' : 'wait' },
+    { key: 'identity', label: 'Identity', value: odp.vuid ? (identified ? 'Known' : 'Anonymous') : 'Waiting', state: odp.vuid ? 'done' : 'wait' },
+    { key: 'events', label: 'Events', value: sent ? `${sent} sent` : 'None yet', state: sent ? 'done' : 'wait' },
+    {
+      key: 'segments',
+      label: 'Segments',
+      value: segs.state === 'ok' ? (inN ? `In ${inN}` : 'None yet') : segs.state === 'err' ? 'Unavailable' : 'Checking',
+      state: inN ? 'done' : 'wait',
+    },
+  ]
+}
+
+export interface SegmentField {
+  cols: number
+  rows: number
+  /** Dots drawn. Each dot stands for `perDot` segments when the account has a lot of them. */
+  dots: number
+  perDot: number
+  /** Where each member segment is lit, by name. Stable between renders and unique per segment. */
+  lit: { name: string; index: number }[]
+}
+
+const MAX_DOTS = 2400
+const fnv = (s: string) => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h >>> 0
+}
+
+/**
+ * Lays an account's real-time segments out as a field of dots and lights the ones this visitor is
+ * in. Position carries no meaning (the API gives names, not an order): it only makes "a few lit
+ * among many" visible, and the same segment always lights the same dot.
+ */
+export function segmentField(total: number, member: string[]): SegmentField {
+  const perDot = Math.max(1, Math.ceil(total / MAX_DOTS))
+  const dots = Math.max(1, Math.ceil(total / perDot))
+  const cols = Math.min(64, Math.max(8, Math.round(Math.sqrt(dots * 3))))
+  const rows = Math.ceil(dots / cols)
+  const used = new Set<number>()
+  const lit = member.map((name) => {
+    let i = fnv(name) % dots
+    // A busy field can collide; step on to the next free dot so every segment stays visible.
+    for (let n = 0; used.has(i) && n < dots; n++) i = (i + 1) % dots
+    used.add(i)
+    return { name, index: i }
+  })
+  return { cols, rows, dots, perDot, lit }
+}
